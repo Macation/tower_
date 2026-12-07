@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>三光相机 · 四画面监看</title>
+  <style>
+    :root{color-scheme:dark;font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif;background:#090f16;color:#e8eff7}
+    *{box-sizing:border-box}body{margin:0}button,a{font:inherit}button{cursor:pointer}
+    .app{max-width:1680px;margin:auto;padding:36px 32px}.top{display:flex;justify-content:space-between;align-items:center;gap:24px}
+    .eyebrow{color:#6cb8af;font-size:12px;letter-spacing:.18em}.title{font-size:30px;font-weight:650;letter-spacing:.03em;margin:8px 0}.sub{color:#91a0b2;font-size:14px;line-height:1.8;margin:0}
+    .clock{font-variant-numeric:tabular-nums;color:#bdcbd9;font-size:14px;text-align:right}.connection{font-size:12px;margin-top:9px;color:#8295a8}
+    .summary{display:flex;align-items:center;gap:12px;margin:30px 0 20px;color:#9fb0c0;font-size:13px}.dot{display:inline-block;width:7px;height:7px;background:#62d7ad;border-radius:50%;margin-right:8px}.line{height:1px;background:#24313f;flex:1}
+    .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.card{background:#111b27;border:1px solid #263444;border-radius:14px;overflow:hidden;min-width:0}
+    .card-head{padding:18px 18px 15px;display:flex;justify-content:space-between;align-items:center;gap:8px}.label{display:flex;align-items:center;gap:10px}.number{font-size:12px;color:#6f879c;font-variant-numeric:tabular-nums}.card h2{font-size:17px;font-weight:600;margin:0}.badge{font-size:11px;padding:5px 9px;border-radius:30px;background:#24303c;color:#a0afbc;white-space:nowrap}.badge.live{background:#143d32;color:#7ae0b7}
+    .viewport{aspect-ratio:16/10;background:#05090e;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden}.viewport img,.viewport canvas{width:100%;height:100%;object-fit:contain;position:absolute;inset:0}.viewport.offline img,.viewport.offline canvas{visibility:hidden}.placeholder{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:20px;background:radial-gradient(ellipse at center,#152130 0%,#080e16 75%)}.viewport:not(.offline) .placeholder{display:none}
+    .camera-icon{width:44px;height:32px;border:1px solid #42546a;border-radius:7px;margin-bottom:18px;position:relative}.camera-icon:after{content:"";position:absolute;width:13px;height:13px;border:1px solid #60748b;border-radius:50%;top:8px;left:14px}.placeholder strong{font-size:14px;font-weight:500;color:#a4b4c5}.placeholder p{max-width:240px;font-size:12px;line-height:1.8;color:#657b91;margin:9px 0 0}
+    .card-foot{padding:16px 18px}.meta{display:flex;justify-content:space-between;color:#96aabd;font-size:12px;gap:8px;font-variant-numeric:tabular-nums}.note{color:#71869b;font-size:12px;line-height:1.8;min-height:44px;margin:12px 0}.actions{display:flex;justify-content:space-between;align-items:center;gap:6px;border-top:1px solid #243141;padding-top:13px}.action-group{display:flex;gap:5px}.btn{border:1px solid #324253;background:#192635;color:#b5c8d9;border-radius:6px;padding:6px 10px;font-size:12px;text-decoration:none;display:inline-block}.btn:hover{border-color:#609d99;color:#e7fffa}.btn.active{border-color:#488d83;background:#183d37;color:#9fe5d6}.btn:disabled{opacity:.35;cursor:default}
+    .bottom{display:flex;justify-content:space-between;gap:16px;margin-top:22px;font-size:12px;color:#70859a;line-height:1.9}.bottom b{color:#9aafc0;font-weight:500}.error{color:#f3b895}.fullscreen .card-foot{display:none}.card:fullscreen{display:flex;flex-direction:column;border:0;border-radius:0;background:#05090e}.card:fullscreen .viewport{flex:1;aspect-ratio:auto}.card:fullscreen .note{display:none}
+    @media(max-width:1050px){.app{padding:25px 20px}}@media(max-width:650px){.grid{grid-template-columns:1fr}.app{padding:22px 14px}.title{font-size:25px}.top{align-items:flex-start}.clock{font-size:12px}.bottom{flex-direction:column;gap:4px}}
+  </style>
+</head>
+<body>
+<main class="app">
+  <header class="top"><div><div class="eyebrow">TOWER INSPECTION / LIVE</div><h1 class="title">三光相机四画面监看</h1><p class="sub">可见光 · 红外 · 紫外 · 地面融合预览</p></div><div><div class="clock" id="clock">—</div><div class="connection" id="connection">正在连接预览服务…</div></div></header>
+  <div class="summary"><span><i class="dot"></i><span id="count">正在检查相机</span></span><span class="line"></span><span id="rate">实时预览</span></div>
+  <section class="grid" id="grid" aria-label="三路相机和融合预览"></section>
+  <footer class="bottom"><div><b>设备断开后自动等待，重新连接后自动重试。</b><br>灰度与伪彩切换仅改变红外显示，不代表温度。</div><div>红外 45 mm 镜头只覆盖可见光的一小块区域。<br>完成空间标定和帧同步前，第四格暂停融合。</div></footer>
+</main>
+<script>
+const definitions=[
+ {role:'visible',name:'可见光',tag:'RGB',note:'网络相机画面，保留场景颜色与细节。'},
+ {role:'infrared',name:'红外',tag:'IR',note:'iTL612 Pro 相对红外强度，可切换灰度或伪彩。'},
+ {role:'ultraviolet',name:'紫外',tag:'UV',note:'HDMI 输出画面；无紫外信号时，黑色背景可能正常。'}
+];
+const modes={infrared:'default'},live={},retryTimers={};let serviceOnline=false;
+function streamURL(role){return '/stream/'+role+'?mode='+(modes[role]||'default')+'&t='+Date.now()}
+function startStream(role){clearTimeout(retryTimers[role]);delete retryTimers[role];const img=document.getElementById('img-'+role);img.dataset.connected='1';img.src=streamURL(role)}
+function stopStream(role){clearTimeout(retryTimers[role]);delete retryTimers[role];const img=document.getElementById('img-'+role);img.onerror=null;img.removeAttribute('src');img.dataset.connected='0';img.onerror=()=>streamError(role)}
+function streamError(role){const img=document.getElementById('img-'+role);img.dataset.connected='0';document.getElementById('view-'+role).classList.add('offline');clearTimeout(retryTimers[role]);if(live[role]&&serviceOnline)retryTimers[role]=setTimeout(()=>startStream(role),2000)}
+document.getElementById('grid').innerHTML=definitions.map((d,i)=>`<article class="card" id="card-${d.role}">
+ <div class="card-head"><div class="label"><span class="number">0${i+1}</span><h2>${d.name}</h2></div><span class="badge" id="badge-${d.role}">${d.tag} · 等待连接</span></div>
+ <div class="viewport offline" id="view-${d.role}"><img id="img-${d.role}" alt="${d.name}实时画面"><div class="placeholder"><span class="camera-icon" aria-hidden="true"></span><strong id="message-${d.role}">正在检查相机</strong><p id="hint-${d.role}">连接相机后将自动显示实时画面</p></div></div>
+ <div class="card-foot"><div class="meta"><span id="size-${d.role}">分辨率 —</span><span id="frames-${d.role}">帧数 —</span></div><p class="note">${d.note}</p><div class="actions"><div class="action-group">${d.role==='infrared'?'<button class="btn active" id="gray" type="button">灰度</button><button class="btn" id="color" type="button">伪彩</button>':'<span class="number">'+d.tag+' CAMERA</span>'}</div><div class="action-group"><button class="btn" id="save-${d.role}" type="button" disabled>抓拍</button><button class="btn" id="full-${d.role}" type="button">全屏</button></div></div></div></article>`).join('');
+document.getElementById('grid').insertAdjacentHTML('beforeend',`<article class="card" id="card-fused">
+ <div class="card-head"><div class="label"><span class="number">04</span><h2>融合画面</h2></div><span class="badge">FUSED · 待标定</span></div>
+ <div class="viewport offline"><div class="placeholder"><span class="camera-icon" aria-hidden="true"></span><strong>等待三相机标定</strong><p>45 mm 红外只覆盖可见光局部，不能直接拉伸叠加</p></div></div>
+ <div class="card-foot"><div class="meta"><span>可见光坐标系</span><span>地面端合成</span></div><p class="note">完成视角配准和采集时间配组后，在对应区域显示红外与紫外信息。</p><div class="actions"><span class="number">CALIBRATION REQUIRED</span><button class="btn" id="full-fused" type="button">全屏</button></div></div></article>`);
+document.getElementById('full-fused').onclick=()=>{const card=document.getElementById('card-fused');if(document.fullscreenElement)document.exitFullscreen();else card.requestFullscreen().catch(()=>{})};
+for(const d of definitions){
+ const img=document.getElementById('img-'+d.role);
+ img.onload=()=>{if(live[d.role]&&serviceOnline)document.getElementById('view-'+d.role).classList.remove('offline')};
+ img.onerror=()=>streamError(d.role);
+ document.getElementById('full-'+d.role).onclick=()=>{const card=document.getElementById('card-'+d.role);if(document.fullscreenElement)document.exitFullscreen();else card.requestFullscreen().catch(()=>{})};
+ document.getElementById('save-'+d.role).onclick=async()=>{try{const r=await fetch('/snapshot/'+d.role+'?mode='+(modes[d.role]||'default'));if(!r.ok)throw Error();const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download=d.role+'-'+new Date().toISOString().replace(/[:.]/g,'-')+'.jpg';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch{document.getElementById('connection').textContent='抓拍失败，相机可能已断开'}};
+}
+function setMode(mode){modes.infrared=mode;document.getElementById('gray').classList.toggle('active',mode==='default');document.getElementById('color').classList.toggle('active',mode==='color');if(live.infrared)startStream('infrared')}
+document.getElementById('gray').onclick=()=>setMode('default');document.getElementById('color').onclick=()=>setMode('color');
+async function poll(){
+ try{
+  const response=await fetch('/api/status',{signal:AbortSignal.timeout(3000)});if(!response.ok)throw Error();const data=await response.json();serviceOnline=true;let count=0;
+  for(const d of definitions){const s=data.cameras[d.role],on=s.state==='live';live[d.role]=on;if(on)count++;
+   const badge=document.getElementById('badge-'+d.role);badge.textContent=d.tag+(on?' · 实时':' · 等待连接');badge.classList.toggle('live',on);
+   document.getElementById('message-'+d.role).textContent=on?'正在载入画面':'等待'+d.name+'相机';document.getElementById('hint-'+d.role).textContent=s.message;
+   document.getElementById('size-'+d.role).textContent=s.width?s.width+' × '+s.height:'分辨率 —';document.getElementById('frames-'+d.role).textContent='帧数 '+s.frames;document.getElementById('save-'+d.role).disabled=!on;
+   const img=document.getElementById('img-'+d.role);if(on){if(img.dataset.connected!=='1'&&!retryTimers[d.role])startStream(d.role)}else{stopStream(d.role);document.getElementById('view-'+d.role).classList.add('offline')}
+  }
+  document.getElementById('count').textContent=count+' / 3 路在线';document.getElementById('rate').textContent=data.preview_fps?'预览上限 '+data.preview_fps+' 帧/秒':'等待天空端';document.getElementById('connection').textContent=data.link?data.link.message:'预览服务已连接';document.getElementById('connection').classList.toggle('error',Boolean(data.link&&!data.link.connected));
+ }catch{
+  serviceOnline=false;document.getElementById('connection').textContent='预览服务连接中断，正在重试…';document.getElementById('connection').classList.add('error');document.getElementById('count').textContent='服务离线';
+  for(const d of definitions){live[d.role]=false;stopStream(d.role);document.getElementById('view-'+d.role).classList.add('offline');document.getElementById('message-'+d.role).textContent='预览服务连接中断';document.getElementById('hint-'+d.role).textContent='恢复连接后自动重新加载';document.getElementById('save-'+d.role).disabled=true;document.getElementById('badge-'+d.role).classList.remove('live');document.getElementById('badge-'+d.role).textContent=d.tag+' · 离线'}
+ }finally{setTimeout(poll,1000)}
+}
+function clock(){document.getElementById('clock').textContent=new Date().toLocaleString('zh-CN',{hour12:false})}clock();setInterval(clock,1000);poll();
+</script>
+</body>
+</html>
