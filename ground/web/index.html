@@ -17,6 +17,7 @@
     .camera-icon{width:44px;height:32px;border:1px solid #42546a;border-radius:7px;margin-bottom:18px;position:relative}.camera-icon:after{content:"";position:absolute;width:13px;height:13px;border:1px solid #60748b;border-radius:50%;top:8px;left:14px}.placeholder strong{font-size:14px;font-weight:500;color:#a4b4c5}.placeholder p{max-width:240px;font-size:12px;line-height:1.8;color:#657b91;margin:9px 0 0}
     .card-foot{padding:16px 18px}.meta{display:flex;justify-content:space-between;color:#96aabd;font-size:12px;gap:8px;font-variant-numeric:tabular-nums}.note{color:#71869b;font-size:12px;line-height:1.8;min-height:44px;margin:12px 0}.actions{display:flex;justify-content:space-between;align-items:center;gap:6px;border-top:1px solid #243141;padding-top:13px}.action-group{display:flex;gap:5px}.btn{border:1px solid #324253;background:#192635;color:#b5c8d9;border-radius:6px;padding:6px 10px;font-size:12px;text-decoration:none;display:inline-block}.btn:hover{border-color:#609d99;color:#e7fffa}.btn.active{border-color:#488d83;background:#183d37;color:#9fe5d6}.btn:disabled{opacity:.35;cursor:default}
     .bottom{display:flex;justify-content:space-between;gap:16px;margin-top:22px;font-size:12px;color:#70859a;line-height:1.9}.bottom b{color:#9aafc0;font-weight:500}.error{color:#f3b895}.fullscreen .card-foot{display:none}.card:fullscreen{display:flex;flex-direction:column;border:0;border-radius:0;background:#05090e}.card:fullscreen .viewport{flex:1;aspect-ratio:auto}.card:fullscreen .note{display:none}
+    .fusion-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;margin:10px 0 15px}.fusion-controls label{display:grid;grid-template-columns:56px 1fr 34px;gap:6px;align-items:center;font-size:12px;color:#9eb2c5}.fusion-controls input{width:100%;accent-color:#73d2c1}.fusion-controls output{text-align:right;font-variant-numeric:tabular-nums}
     @media(max-width:1050px){.app{padding:25px 20px}}@media(max-width:650px){.grid{grid-template-columns:1fr}.app{padding:22px 14px}.title{font-size:25px}.top{align-items:flex-start}.clock{font-size:12px}.bottom{flex-direction:column;gap:4px}}
   </style>
 </head>
@@ -25,7 +26,7 @@
   <header class="top"><div><div class="eyebrow">TOWER INSPECTION / LIVE</div><h1 class="title">三光相机四画面监看</h1><p class="sub">可见光 · 红外 · 紫外 · 地面融合预览</p></div><div><div class="clock" id="clock">—</div><div class="connection" id="connection">正在连接预览服务…</div></div></header>
   <div class="summary"><span><i class="dot"></i><span id="count">正在检查相机</span></span><span class="line"></span><span id="rate">实时预览</span></div>
   <section class="grid" id="grid" aria-label="三路相机和融合预览"></section>
-  <footer class="bottom"><div><b>设备断开后自动等待，重新连接后自动重试。</b><br>灰度与伪彩切换仅改变红外显示，不代表温度。</div><div>红外 45 mm 镜头只覆盖可见光的一小块区域。<br>完成空间标定和帧同步前，第四格暂停融合。</div></footer>
+  <footer class="bottom"><div><b>设备断开后自动等待，重新连接后自动重试。</b><br>灰度与伪彩切换仅改变红外显示，不代表温度。</div><div>第四格为手动粗配准预览；尚无距离、空间标定和帧同步。<br>红外中心相对可见光镜头右移 43.74 mm、上移 1 mm。</div></footer>
 </main>
 <script>
 const definitions=[
@@ -43,10 +44,32 @@ document.getElementById('grid').innerHTML=definitions.map((d,i)=>`<article class
  <div class="viewport offline" id="view-${d.role}"><img id="img-${d.role}" alt="${d.name}实时画面"><div class="placeholder"><span class="camera-icon" aria-hidden="true"></span><strong id="message-${d.role}">正在检查相机</strong><p id="hint-${d.role}">连接相机后将自动显示实时画面</p></div></div>
  <div class="card-foot"><div class="meta"><span id="size-${d.role}">分辨率 —</span><span id="frames-${d.role}">帧数 —</span></div><p class="note">${d.note}</p><div class="actions"><div class="action-group">${d.role==='infrared'?'<button class="btn active" id="gray" type="button">灰度</button><button class="btn" id="color" type="button">伪彩</button>':'<span class="number">'+d.tag+' CAMERA</span>'}</div><div class="action-group"><button class="btn" id="save-${d.role}" type="button" disabled>抓拍</button><button class="btn" id="full-${d.role}" type="button">全屏</button></div></div></div></article>`).join('');
 document.getElementById('grid').insertAdjacentHTML('beforeend',`<article class="card" id="card-fused">
- <div class="card-head"><div class="label"><span class="number">04</span><h2>融合画面</h2></div><span class="badge">FUSED · 待标定</span></div>
- <div class="viewport offline"><div class="placeholder"><span class="camera-icon" aria-hidden="true"></span><strong>等待三相机标定</strong><p>45 mm 红外只覆盖可见光局部，不能直接拉伸叠加</p></div></div>
- <div class="card-foot"><div class="meta"><span>可见光坐标系</span><span>地面端合成</span></div><p class="note">完成视角配准和采集时间配组后，在对应区域显示红外与紫外信息。</p><div class="actions"><span class="number">CALIBRATION REQUIRED</span><button class="btn" id="full-fused" type="button">全屏</button></div></div></article>`);
+ <div class="card-head"><div class="label"><span class="number">04</span><h2>可见光＋红外</h2></div><span class="badge" id="badge-fused">粗配准 · 待画面</span></div>
+ <div class="viewport offline" id="view-fused"><canvas id="fusion-canvas" aria-label="可见光与红外手动叠加画面"></canvas><div class="placeholder"><span class="camera-icon" aria-hidden="true"></span><strong>等待可见光和红外画面</strong><p>两路在线后显示可调叠加预览</p></div></div>
+ <div class="card-foot"><div class="meta"><span>可见光坐标系</span><span>仅供手动对齐</span></div><p class="note">拖动红外中心、宽度和透明度，使两路共同特征重合。参数仅适用于当前相机安装及目标距离。</p>
+ <div class="fusion-controls"><label>水平<input id="fusion-x" type="range" min="0" max="100" value="50"><output id="fusion-x-value">50%</output></label><label>垂直<input id="fusion-y" type="range" min="0" max="100" value="55"><output id="fusion-y-value">55%</output></label><label>宽度<input id="fusion-width" type="range" min="5" max="80" value="20"><output id="fusion-width-value">20%</output></label><label>透明度<input id="fusion-alpha" type="range" min="0" max="100" value="50"><output id="fusion-alpha-value">50%</output></label></div>
+ <div class="actions"><span class="number">MANUAL ALIGNMENT · NOT CALIBRATED</span><button class="btn" id="full-fused" type="button">全屏</button></div></div></article>`);
 document.getElementById('full-fused').onclick=()=>{const card=document.getElementById('card-fused');if(document.fullscreenElement)document.exitFullscreen();else card.requestFullscreen().catch(()=>{})};
+const fusionCanvas=document.getElementById('fusion-canvas'),fusionCtx=fusionCanvas.getContext('2d');
+const fusionKeys=['x','y','width','alpha'];
+for(const key of fusionKeys){const input=document.getElementById('fusion-'+key),stored=localStorage.getItem('tower-fusion-'+key);if(stored!==null&&Number(stored)>=Number(input.min)&&Number(stored)<=Number(input.max))input.value=stored;input.oninput=()=>{document.getElementById('fusion-'+key+'-value').textContent=input.value+'%';localStorage.setItem('tower-fusion-'+key,input.value)};input.oninput()}
+function drawFusion(){
+ const visible=document.getElementById('img-visible'),infrared=document.getElementById('img-infrared');
+ const ready=serviceOnline&&live.visible&&live.infrared&&visible.naturalWidth>0&&infrared.naturalWidth>0;
+ document.getElementById('view-fused').classList.toggle('offline',!ready);
+ document.getElementById('badge-fused').textContent=ready?'粗配准 · 实时预览':'粗配准 · 待画面';
+ if(ready){const w=visible.naturalWidth,h=visible.naturalHeight;if(fusionCanvas.width!==w||fusionCanvas.height!==h){fusionCanvas.width=w;fusionCanvas.height=h}
+  try{fusionCtx.clearRect(0,0,w,h);fusionCtx.drawImage(visible,0,0,w,h);
+   const iw=infrared.naturalWidth,ih=infrared.naturalHeight,top=Math.round(ih*0.09);
+   const dw=w*Number(document.getElementById('fusion-width').value)/100,dh=dw*(ih-top)/iw;
+   const dx=w*Number(document.getElementById('fusion-x').value)/100-dw/2,dy=h*Number(document.getElementById('fusion-y').value)/100-dh/2;
+   fusionCtx.globalAlpha=Number(document.getElementById('fusion-alpha').value)/100;
+   fusionCtx.drawImage(infrared,0,top,iw,ih-top,dx,dy,dw,dh);fusionCtx.globalAlpha=1;
+   fusionCtx.strokeStyle='#79e5cb';fusionCtx.lineWidth=Math.max(1,w/960);fusionCtx.strokeRect(dx,dy,dw,dh);
+  }catch{fusionCtx.globalAlpha=1}
+ }
+ setTimeout(drawFusion,100)
+}drawFusion();
 for(const d of definitions){
  const img=document.getElementById('img-'+d.role);
  img.onload=()=>{if(live[d.role]&&serviceOnline)document.getElementById('view-'+d.role).classList.remove('offline')};
