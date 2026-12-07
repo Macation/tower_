@@ -46,8 +46,8 @@ document.getElementById('grid').innerHTML=definitions.map((d,i)=>`<article class
 document.getElementById('grid').insertAdjacentHTML('beforeend',`<article class="card" id="card-fused">
  <div class="card-head"><div class="label"><span class="number">04</span><h2>可见光＋红外</h2></div><span class="badge" id="badge-fused">粗配准 · 待画面</span></div>
  <div class="viewport offline" id="view-fused"><canvas id="fusion-canvas" aria-label="可见光与红外手动叠加画面"></canvas><div class="placeholder"><span class="camera-icon" aria-hidden="true"></span><strong>等待可见光和红外画面</strong><p>两路在线后显示可调叠加预览</p></div></div>
- <div class="card-foot"><div class="meta"><span>可见光局部画面</span><span>仅供手动对齐</span></div><p class="note">第四格默认取可见光中心 70% 的画幅；调整裁切、红外位置、宽度和透明度，使两路共同特征重合。第一格仍显示完整画面。</p>
- <div class="fusion-controls"><label>裁切<input id="fusion-crop" type="range" min="40" max="100" value="70"><output id="fusion-crop-value">70%</output></label><label>水平<input id="fusion-x" type="range" min="0" max="100" value="50"><output id="fusion-x-value">50%</output></label><label>垂直<input id="fusion-y" type="range" min="0" max="100" value="55"><output id="fusion-y-value">55%</output></label><label>红外宽<input id="fusion-width" type="range" min="5" max="80" value="20"><output id="fusion-width-value">20%</output></label><label>透明度<input id="fusion-alpha" type="range" min="0" max="100" value="50"><output id="fusion-alpha-value">50%</output></label></div>
+ <div class="card-foot"><div class="meta"><span>可见光局部画面</span><span>仅供手动对齐</span></div><p class="note">第四格以红外框中心裁取可见光局部，让已对齐的红外框保持居中；水平、垂直调节会移动可见光背景。第一格仍显示完整画面。</p>
+ <div class="fusion-controls"><label>裁切<input id="fusion-crop" type="range" min="40" max="100" value="48"><output id="fusion-crop-value">48%</output></label><label>水平<input id="fusion-x" type="range" min="0" max="100" value="51"><output id="fusion-x-value">51%</output></label><label>垂直<input id="fusion-y" type="range" min="0" max="100" value="59"><output id="fusion-y-value">59%</output></label><label>红外宽<input id="fusion-width" type="range" min="5" max="80" value="8"><output id="fusion-width-value">8%</output></label><label>透明度<input id="fusion-alpha" type="range" min="0" max="100" value="64"><output id="fusion-alpha-value">64%</output></label></div>
  <div class="actions"><span class="number">MANUAL ALIGNMENT · NOT CALIBRATED</span><button class="btn" id="full-fused" type="button">全屏</button></div></div></article>`);
 document.getElementById('full-fused').onclick=()=>{const card=document.getElementById('card-fused');if(document.fullscreenElement)document.exitFullscreen();else card.requestFullscreen().catch(()=>{})};
 const fusionCanvas=document.getElementById('fusion-canvas'),fusionCtx=fusionCanvas.getContext('2d');
@@ -61,12 +61,16 @@ function drawFusion(){
  if(ready){const w=visible.naturalWidth,h=visible.naturalHeight;if(fusionCanvas.width!==w||fusionCanvas.height!==h){fusionCanvas.width=w;fusionCanvas.height=h}
   try{fusionCtx.clearRect(0,0,w,h);
    const crop=Number(document.getElementById('fusion-crop').value)/100;
-   const sourceWidth=w*crop,sourceHeight=h*crop,sourceX=(w-sourceWidth)/2,sourceY=(h-sourceHeight)/2;
+   const centerX=w*Number(document.getElementById('fusion-x').value)/100;
+   const centerY=h*Number(document.getElementById('fusion-y').value)/100;
+   const sourceWidth=w*crop,sourceHeight=h*crop;
+   const sourceX=Math.max(0,Math.min(w-sourceWidth,centerX-sourceWidth/2));
+   const sourceY=Math.max(0,Math.min(h-sourceHeight,centerY-sourceHeight/2));
    fusionCtx.drawImage(visible,sourceX,sourceY,sourceWidth,sourceHeight,0,0,w,h);
    const iw=infrared.naturalWidth,ih=infrared.naturalHeight,top=Math.round(ih*0.09);
    const dwFull=w*Number(document.getElementById('fusion-width').value)/100,dhFull=dwFull*(ih-top)/iw;
-   const dx=(w*Number(document.getElementById('fusion-x').value)/100-dwFull/2-sourceX)/crop;
-   const dy=(h*Number(document.getElementById('fusion-y').value)/100-dhFull/2-sourceY)/crop;
+   const dx=(centerX-dwFull/2-sourceX)/crop;
+   const dy=(centerY-dhFull/2-sourceY)/crop;
    const dw=dwFull/crop,dh=dhFull/crop;
    fusionCtx.globalAlpha=Number(document.getElementById('fusion-alpha').value)/100;
    fusionCtx.drawImage(infrared,0,top,iw,ih-top,dx,dy,dw,dh);fusionCtx.globalAlpha=1;
