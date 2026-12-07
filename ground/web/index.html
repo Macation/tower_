@@ -52,7 +52,7 @@ document.getElementById('grid').insertAdjacentHTML('beforeend',`<article class="
  <div class="fusion-controls"><label>裁切<input id="fusion-crop" type="range" min="40" max="100" value="48"><output id="fusion-crop-value">48%</output></label><label>水平<input id="fusion-x" type="range" min="0" max="100" value="51"><output id="fusion-x-value">51%</output></label><label>垂直<input id="fusion-y" type="range" min="0" max="100" value="59"><output id="fusion-y-value">59%</output></label><label>红外宽<input id="fusion-width" type="range" min="5" max="80" value="8"><output id="fusion-width-value">8%</output></label><label>透明度<input id="fusion-alpha" type="range" min="0" max="100" value="64"><output id="fusion-alpha-value">64%</output></label></div>
  <div class="fusion-section"><label><input id="fusion-uv-enable" type="checkbox" checked>叠加紫外亮点</label></div>
  <div class="fusion-controls"><label>紫外水平<input id="fusion-uv-x" type="range" min="0" max="100" value="55"><output id="fusion-uv-x-value">55%</output></label><label>紫外垂直<input id="fusion-uv-y" type="range" min="0" max="100" value="59"><output id="fusion-uv-y-value">59%</output></label><label>紫外宽<input id="fusion-uv-width" type="range" min="5" max="80" value="20"><output id="fusion-uv-width-value">20%</output></label><label>亮度阈值<input id="fusion-uv-threshold" type="range" min="40" max="240" value="90"><output id="fusion-uv-threshold-value">90</output></label><label>紫外强度<input id="fusion-uv-alpha" type="range" min="0" max="100" value="85"><output id="fusion-uv-alpha-value">85%</output></label></div>
- <p class="note">紫外只取设备白框内部的亮点，黑底不覆盖可见光。紫色虚线框只表示手动摆放位置，不代表检测结果；当前无紫外亮点时不会出现紫色信号。</p>
+ <p class="note">紫色虚线框对应紫外完整画幅，设备白框位于其中；只提取白框内部的亮点，黑底与设备边框不覆盖可见光。虚线框不是检测结果。</p>
  <div class="actions"><span class="number">MANUAL ALIGNMENT · NOT CALIBRATED</span><button class="btn" id="full-fused" type="button">全屏</button></div></div></article>`);
 document.getElementById('full-fused').onclick=()=>{const card=document.getElementById('card-fused');if(document.fullscreenElement)document.exitFullscreen();else card.requestFullscreen().catch(()=>{})};
 const fusionCanvas=document.getElementById('fusion-canvas'),fusionCtx=fusionCanvas.getContext('2d');
@@ -66,20 +66,23 @@ const fusionKeys=['crop','x','y','width','alpha','uv-x','uv-y','uv-width','uv-th
 for(const key of fusionKeys){const input=document.getElementById('fusion-'+key),stored=localStorage.getItem('tower-fusion-'+key);if(stored!==null&&Number(stored)>=Number(input.min)&&Number(stored)<=Number(input.max))input.value=stored;input.oninput=()=>{document.getElementById('fusion-'+key+'-value').textContent=input.value+(key==='uv-threshold'?'':'%');localStorage.setItem('tower-fusion-'+key,input.value)};input.oninput()}
 const uvEnable=document.getElementById('fusion-uv-enable');uvEnable.checked=localStorage.getItem('tower-fusion-uv-enable')!=='false';uvEnable.onchange=()=>localStorage.setItem('tower-fusion-uv-enable',String(uvEnable.checked));
 function drawUvLayer(ultraviolet,w,h,crop,sourceX,sourceY){
- const uw=ultraviolet.naturalWidth,uh=ultraviolet.naturalHeight;
+ const sourceWidth=ultraviolet.naturalWidth,sourceHeight=ultraviolet.naturalHeight;
+ const uw=Math.min(sourceWidth,640),uh=Math.round(sourceHeight*uw/sourceWidth);
  const rx=Math.round(uw*.255),ry=Math.round(uh*.265),rw=Math.round(uw*.49),rh=Math.round(uh*.47);
- if(uvCanvas.width!==rw||uvCanvas.height!==rh){uvCanvas.width=rw;uvCanvas.height=rh}
- uvCtx.drawImage(ultraviolet,rx,ry,rw,rh,0,0,rw,rh);
- const pixels=uvCtx.getImageData(0,0,rw,rh),data=pixels.data;
+ if(uvCanvas.width!==uw||uvCanvas.height!==uh){uvCanvas.width=uw;uvCanvas.height=uh}
+ uvCtx.drawImage(ultraviolet,0,0,uw,uh);
+ const pixels=uvCtx.getImageData(0,0,uw,uh),data=pixels.data;
  const threshold=Number(document.getElementById('fusion-uv-threshold').value);
  const strength=Number(document.getElementById('fusion-uv-alpha').value)/100;
- for(let i=0;i<data.length;i+=4){const level=Math.max(data[i],data[i+1],data[i+2]);
+ for(let y=0;y<uh;y++)for(let x=0;x<uw;x++){
+  const i=(y*uw+x)*4,inside=x>=rx&&x<rx+rw&&y>=ry&&y<ry+rh;
+  const level=inside?Math.max(data[i],data[i+1],data[i+2]):0;
   data[i]=224;data[i+1]=85;data[i+2]=255;
   data[i+3]=level>threshold?Math.round(255*strength*(level-threshold)/(255-threshold)):0;
  }
  uvCtx.putImageData(pixels,0,0);
  const widthFull=w*Number(document.getElementById('fusion-uv-width').value)/100;
- const heightFull=widthFull*rh/rw;
+ const heightFull=widthFull*sourceHeight/sourceWidth;
  const xFull=w*Number(document.getElementById('fusion-uv-x').value)/100;
  const yFull=h*Number(document.getElementById('fusion-uv-y').value)/100;
  const dx=(xFull-widthFull/2-sourceX)/crop,dy=(yFull-heightFull/2-sourceY)/crop;
