@@ -4,6 +4,7 @@ import argparse
 import http.client
 import json
 import logging
+import queue
 import signal
 import threading
 import time
@@ -18,6 +19,7 @@ DEFAULT_AIR = "http://192.168.1.202:8090"
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
 MAX_STATUS_BYTES = 64 * 1024
 LOG = logging.getLogger("ground")
+DEFAULT_MODEL = HERE / "models" / "insulator_pilot_v2.pt"
 
 
 def air_address(value):
@@ -100,7 +102,72 @@ class Server(ThreadingHTTPServer):
     allow_reuse_address = True
 
 
-def handler_for(air, stop):
+class VisibleDetector:
+    """Run the optional pilot model on frames already passing through the visible proxy."""
+
+    def __init__(self, model_path):
+        self.model_path = Path(model_path)
+        self.pending = queue.Queue(maxsize=1)
+        self.lock = threading.Lock()
+        self.last_queued = 0.0
+        self.result = {"state": "loading", "model": "insulator_pilot_v2", "boxes": []}
+        threading.Thread(target=self.run, name="visible-detector", daemon=True).start()
+
+    def feed(self, jpeg):
+        now = time.monotonic()
+        with self.lock:
+            if now - self.last_queued < 0.5:
+                return
+            self.last_queued = now
+        try:
+            self.pending.put_nowait((jpeg, now))
+        except queue.Full:
+            try:
+                self.pending.get_nowait()
+            except queue.Empty:
+                pass
+            self.pending.put_nowait((jpeg, now))
+
+    def latest(self):
+        with self.lock:
+            result = dict(self.result)
+        if "sample_mono" in result:
+            result["age_ms"] = round((time.monotonic() - result.pop("sample_mono")) * 1000)
+        return result
+
+    def run(self):
+        try:
+            import cv2
+            import numpy as np
+            import torch
+            from ultralytics import YOLO
+
+            model = YOLO(str(self.model_path))
+            device = 0 if torch.cuda.is_available() else "cpu"
+            while True:
+                jpeg, sampled = self.pending.get()
+                image = cv2.imdecode(np.frombuffer(jpeg, dtype=np.uint8), cv2.IMREAD_COLOR)
+                if image is None:
+                    continue
+                result = model.predict(image, imgsz=640, conf=0.35, device=device, verbose=False)[0]
+                boxes = []
+                for bounds, score, class_id in zip(result.boxes.xyxy, result.boxes.conf, result.boxes.cls):
+                    if model.names[int(class_id)] != "insulator_string":
+                        continue
+                    boxes.append({"xyxy": [round(float(value), 1) for value in bounds],
+                                  "confidence": round(float(score), 3)})
+                with self.lock:
+                    self.result = {"state": "live", "model": "insulator_pilot_v2",
+                                   "width": image.shape[1], "height": image.shape[0],
+                                   "boxes": boxes, "sample_mono": sampled}
+        except Exception as error:
+            LOG.exception("Visible pilot detector stopped")
+            with self.lock:
+                self.result = {"state": "error", "model": "insulator_pilot_v2",
+                               "message": str(error), "boxes": []}
+
+
+def handler_for(air, stop, detector=None):
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
@@ -146,6 +213,9 @@ def handler_for(air, stop):
                             "message": "天空端连接中断，正在重试…"}}
                 return self.reply(200, "application/json; charset=utf-8",
                                   json.dumps(status, ensure_ascii=False).encode())
+            if parsed.path == "/api/detections/visible":
+                result = detector.latest() if detector else {"state": "disabled", "boxes": []}
+                return self.reply(200, "application/json; charset=utf-8", json.dumps(result).encode())
             parts = parsed.path.strip("/").split("/")
             if len(parts) != 2 or parts[0] not in {"stream", "snapshot"} or parts[1] not in ROLES:
                 return self.reply(404, "text/plain; charset=utf-8", b"Not found")
@@ -162,6 +232,8 @@ def handler_for(air, stop):
                     image = response.read(MAX_IMAGE_BYTES + 1)
                     if len(image) > MAX_IMAGE_BYTES or not image.startswith(b"\xff\xd8"):
                         raise ValueError("Invalid snapshot")
+                    if parts[1] == "visible" and detector:
+                        detector.feed(image)
                     return self.reply(200, "image/jpeg", image)
                 if response.getheader("Content-Type") != "multipart/x-mixed-replace; boundary=frame":
                     raise ValueError("Unsupported airborne stream")
@@ -173,6 +245,8 @@ def handler_for(air, stop):
                 self.close_connection = True
                 while not stop.is_set():
                     jpeg = read_jpeg(response)
+                    if parts[1] == "visible" and detector:
+                        detector.feed(jpeg)
                     self.wfile.write(b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: " +
                                      str(len(jpeg)).encode() + b"\r\n\r\n" + jpeg + b"\r\n")
                     self.wfile.flush()
@@ -211,6 +285,8 @@ def main():
     parser.add_argument("--port", type=int, default=8091)
     parser.add_argument("--open-browser", action="store_true")
     parser.add_argument("--check", action="store_true", help="Check sky status and receive one image per camera")
+    parser.add_argument("--detector-model", default=str(DEFAULT_MODEL),
+                        help="Optional insulator pilot .pt weight; missing file disables detection")
     args = parser.parse_args()
     try:
         air = air_address(args.air)
@@ -228,7 +304,11 @@ def main():
     stop = threading.Event()
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
-    with Server((args.host, args.port), handler_for(air, stop)) as server:
+    model_path = Path(args.detector_model)
+    detector = VisibleDetector(model_path) if args.detector_model and model_path.is_file() else None
+    if detector:
+        LOG.info("Visible pilot detector: %s", model_path)
+    with Server((args.host, args.port), handler_for(air, stop, detector)) as server:
         server.timeout = 0.5
         url = "http://%s:%d" % (args.host, args.port)
         LOG.info("地面接收页面：%s；天空端：%s:%d", url, *air)

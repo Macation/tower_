@@ -19,6 +19,7 @@
     .bottom{display:flex;justify-content:space-between;gap:16px;margin-top:22px;font-size:12px;color:#70859a;line-height:1.9}.bottom b{color:#9aafc0;font-weight:500}.error{color:#f3b895}.fullscreen .card-foot{display:none}.card:fullscreen{display:flex;flex-direction:column;border:0;border-radius:0;background:#05090e}.card:fullscreen .viewport{flex:1;aspect-ratio:auto}.card:fullscreen .note{display:none}
     .fusion-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;margin:10px 0 15px}.fusion-controls label{display:grid;grid-template-columns:56px 1fr 34px;gap:6px;align-items:center;font-size:12px;color:#9eb2c5}.fusion-controls input{width:100%;accent-color:#73d2c1}.fusion-controls output{text-align:right;font-variant-numeric:tabular-nums}
     .fusion-section{display:flex;align-items:center;gap:12px;margin:12px 0 4px;color:#b2c6d6;font-size:12px}.fusion-section:after{content:"";height:1px;background:#2b3a49;flex:1}.fusion-section label{display:flex;gap:6px;align-items:center}.fusion-section input{accent-color:#c575f5}
+    .detect-overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.detect-status{color:#d8bc75;font-size:12px;min-height:18px;margin-top:8px}.detect-toggle{font-size:12px;color:#d8bc75;display:flex;align-items:center;gap:5px}.detect-toggle input{accent-color:#e4b858}
     @media(max-width:1050px){.app{padding:25px 20px}}@media(max-width:650px){.grid{grid-template-columns:1fr}.app{padding:22px 14px}.title{font-size:25px}.top{align-items:flex-start}.clock{font-size:12px}.bottom{flex-direction:column;gap:4px}}
   </style>
 </head>
@@ -42,8 +43,8 @@ function stopStream(role){clearTimeout(retryTimers[role]);delete retryTimers[rol
 function streamError(role){const img=document.getElementById('img-'+role);img.dataset.connected='0';document.getElementById('view-'+role).classList.add('offline');clearTimeout(retryTimers[role]);if(live[role]&&serviceOnline)retryTimers[role]=setTimeout(()=>startStream(role),2000)}
 document.getElementById('grid').innerHTML=definitions.map((d,i)=>`<article class="card" id="card-${d.role}">
  <div class="card-head"><div class="label"><span class="number">0${i+1}</span><h2>${d.name}</h2></div><span class="badge" id="badge-${d.role}">${d.tag} · 等待连接</span></div>
- <div class="viewport offline" id="view-${d.role}"><img id="img-${d.role}" alt="${d.name}实时画面"><div class="placeholder"><span class="camera-icon" aria-hidden="true"></span><strong id="message-${d.role}">正在检查相机</strong><p id="hint-${d.role}">连接相机后将自动显示实时画面</p></div></div>
- <div class="card-foot"><div class="meta"><span id="size-${d.role}">分辨率 —</span><span id="frames-${d.role}">帧数 —</span></div><p class="note">${d.note}</p><div class="actions"><div class="action-group">${d.role==='infrared'?'<button class="btn active" id="gray" type="button">灰度</button><button class="btn" id="color" type="button">伪彩</button>':'<span class="number">'+d.tag+' CAMERA</span>'}</div><div class="action-group"><button class="btn" id="save-${d.role}" type="button" disabled>抓拍</button><button class="btn" id="full-${d.role}" type="button">全屏</button></div></div></div></article>`).join('');
+ <div class="viewport offline" id="view-${d.role}"><img id="img-${d.role}" alt="${d.name}实时画面">${d.role==='visible'?'<svg class="detect-overlay" id="detect-overlay" preserveAspectRatio="xMidYMid meet" aria-label="试验模型识别框"></svg>':''}<div class="placeholder"><span class="camera-icon" aria-hidden="true"></span><strong id="message-${d.role}">正在检查相机</strong><p id="hint-${d.role}">连接相机后将自动显示实时画面</p></div></div>
+ <div class="card-foot"><div class="meta"><span id="size-${d.role}">分辨率 —</span><span id="frames-${d.role}">帧数 —</span></div><p class="note">${d.note}</p>${d.role==='visible'?'<div class="detect-status" id="detect-status">正在检查试验模型…</div>':''}<div class="actions"><div class="action-group">${d.role==='infrared'?'<button class="btn active" id="gray" type="button">灰度</button><button class="btn" id="color" type="button">伪彩</button>':d.role==='visible'?'<label class="detect-toggle"><input id="detect-toggle" type="checkbox" checked>显示试验识别框</label>':'<span class="number">'+d.tag+' CAMERA</span>'}</div><div class="action-group"><button class="btn" id="save-${d.role}" type="button" disabled>抓拍</button><button class="btn" id="full-${d.role}" type="button">全屏</button></div></div></div></article>`).join('');
 document.getElementById('grid').insertAdjacentHTML('beforeend',`<article class="card" id="card-fused">
  <div class="card-head"><div class="label"><span class="number">04</span><h2>可见光＋红外＋紫外</h2></div><span class="badge" id="badge-fused">粗配准 · 待画面</span></div>
  <div class="viewport offline" id="view-fused"><canvas id="fusion-canvas" aria-label="三路图像手动叠加画面"></canvas><div class="placeholder"><span class="camera-icon" aria-hidden="true"></span><strong>等待可见光和红外画面</strong><p>两路在线后显示可调叠加预览；紫外亮点可随后加入</p></div></div>
@@ -115,6 +116,37 @@ function drawFusion(){
  }
  setTimeout(drawFusion,100)
 }drawFusion();
+const detectionToggle=document.getElementById('detect-toggle');
+detectionToggle.checked=localStorage.getItem('tower-show-detections')!=='false';
+detectionToggle.onchange=()=>localStorage.setItem('tower-show-detections',String(detectionToggle.checked));
+const svgNamespace='http://www.w3.org/2000/svg';
+function showDetections(data){
+ const overlay=document.getElementById('detect-overlay'),status=document.getElementById('detect-status');
+ overlay.replaceChildren();
+ if(data.state==='disabled'){status.textContent='试验识别未启用：地面端缺少模型权重';return}
+ if(data.state==='loading'){status.textContent='试验模型加载中…';return}
+ if(data.state==='error'){status.textContent='试验识别出错，请检查地面端日志';return}
+ if(data.state!=='live'||!live.visible||!Number.isFinite(data.age_ms)||data.age_ms>1500){status.textContent='等待新的可见光识别结果';return}
+ const img=document.getElementById('img-visible');
+ if(img.naturalWidth!==data.width||img.naturalHeight!==data.height){status.textContent='识别帧与预览尺寸不一致，已隐藏识别框';return}
+ const boxes=Array.isArray(data.boxes)?data.boxes.slice(0,20):[];
+ status.textContent=boxes.length?`试验模型：绝缘子串候选 ${boxes.length} 个 · 非故障结论`:'试验模型：当前帧未检出绝缘子串';
+ if(!detectionToggle.checked)return;
+ overlay.setAttribute('viewBox',`0 0 ${data.width} ${data.height}`);
+ for(const item of boxes){
+  const [x0,y0,x1,y1]=item.xyxy||[];
+  if(![x0,y0,x1,y1].every(Number.isFinite)||x1<=x0||y1<=y0)continue;
+  const rect=document.createElementNS(svgNamespace,'rect');
+  for(const [key,value] of Object.entries({x:x0,y:y0,width:x1-x0,height:y1-y0}))rect.setAttribute(key,value);
+  rect.setAttribute('fill','none');rect.setAttribute('stroke','#ffc65c');rect.setAttribute('stroke-width','3');overlay.append(rect);
+  const text=document.createElementNS(svgNamespace,'text');text.setAttribute('x',Math.max(0,x0));text.setAttribute('y',Math.max(18,y0-6));text.setAttribute('fill','#ffc65c');text.setAttribute('font-size','18');text.setAttribute('font-weight','bold');text.setAttribute('paint-order','stroke');text.setAttribute('stroke','#101820');text.setAttribute('stroke-width','4');text.textContent=`绝缘子串（试验） ${Math.round(Number(item.confidence)*100)}%`;overlay.append(text);
+ }
+}
+async function pollDetections(){
+ try{const response=await fetch('/api/detections/visible',{signal:AbortSignal.timeout(2500)});if(!response.ok)throw Error();showDetections(await response.json())}
+ catch{showDetections({state:'waiting'})}
+ finally{setTimeout(pollDetections,500)}
+}pollDetections();
 for(const d of definitions){
  const img=document.getElementById('img-'+d.role);
  img.onload=()=>{if(live[d.role]&&serviceOnline)document.getElementById('view-'+d.role).classList.remove('offline')};
