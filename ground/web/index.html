@@ -130,7 +130,8 @@ function showDetections(data){
  const img=document.getElementById('img-visible');
  if(img.naturalWidth!==data.width||img.naturalHeight!==data.height){status.textContent='识别帧与预览尺寸不一致，已隐藏识别框';return}
  const boxes=Array.isArray(data.boxes)?data.boxes.slice(0,20):[];
- status.textContent=boxes.length?`试验模型：绝缘子串候选 ${boxes.length} 个 · 非故障结论`:'试验模型：当前帧未检出绝缘子串';
+ const modelName=data.model==='InsPLAD original'?'InsPLAD 原始模型':'绝缘子试验模型';
+ status.textContent=boxes.length?`${modelName}：候选 ${boxes.length} 个 · 非故障结论`:`${modelName}：当前帧未检出部件`;
  if(!detectionToggle.checked)return;
  overlay.setAttribute('viewBox',`0 0 ${data.width} ${data.height}`);
  for(const item of boxes){
@@ -139,7 +140,7 @@ function showDetections(data){
   const rect=document.createElementNS(svgNamespace,'rect');
   for(const [key,value] of Object.entries({x:x0,y:y0,width:x1-x0,height:y1-y0}))rect.setAttribute(key,value);
   rect.setAttribute('fill','none');rect.setAttribute('stroke','#ffc65c');rect.setAttribute('stroke-width','3');overlay.append(rect);
-  const text=document.createElementNS(svgNamespace,'text');text.setAttribute('x',Math.max(0,x0));text.setAttribute('y',Math.max(18,y0-6));text.setAttribute('fill','#ffc65c');text.setAttribute('font-size','18');text.setAttribute('font-weight','bold');text.setAttribute('paint-order','stroke');text.setAttribute('stroke','#101820');text.setAttribute('stroke-width','4');text.textContent=`绝缘子串（试验） ${Math.round(Number(item.confidence)*100)}%`;overlay.append(text);
+  const text=document.createElementNS(svgNamespace,'text');text.setAttribute('x',Math.max(0,x0));text.setAttribute('y',Math.max(18,y0-6));text.setAttribute('fill','#ffc65c');text.setAttribute('font-size','18');text.setAttribute('font-weight','bold');text.setAttribute('paint-order','stroke');text.setAttribute('stroke','#101820');text.setAttribute('stroke-width','4');text.textContent=`${item.label||'部件'} ${Math.round(Number(item.confidence)*100)}%`;overlay.append(text);
  }
 }
 async function pollDetections(){

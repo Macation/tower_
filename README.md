@@ -4,7 +4,7 @@
 
 ## 运行
 
-1. 安装 Python 3.10 或更新版本。三路预览只使用 Python 标准库；如需第一格的试验性绝缘子识别框，还需安装 `ultralytics`、`opencv-python`、`numpy` 及其 PyTorch 依赖，并把训练权重放到 `ground/models/insulator_pilot_v2.pt`。权重不随公开仓库上传。
+1. 安装 Python 3.10 或更新版本。三路预览只使用 Python 标准库；第一格默认用原始 InsPLAD 检测器画部件候选框，另需 `onnxruntime`、`opencv-python`、`numpy`，并把原始 `detector-640-int8.onnx` 放到 `ground/models/insplad/`。模型文件不随公开仓库上传。可用 `--detector-model models/insulator_pilot_v2.pt` 选择后来训练的绝缘子试验模型，后者还需 `ultralytics` 与 PyTorch。
 2. 将连接 LQ3 的网卡配置为与 Jetson `192.168.1.202/24` 同网段且未被占用的地址。
 3. Windows 在 `ground/` 双击 `start_ground.bat`，访问 `http://127.0.0.1:8091`。
 

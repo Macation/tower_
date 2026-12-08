@@ -19,7 +19,7 @@ DEFAULT_AIR = "http://192.168.1.202:8090"
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
 MAX_STATUS_BYTES = 64 * 1024
 LOG = logging.getLogger("ground")
-DEFAULT_MODEL = HERE / "models" / "insulator_pilot_v2.pt"
+DEFAULT_MODEL = HERE / "models-insplad-preview.json"
 
 
 def air_address(value):
@@ -110,7 +110,7 @@ class VisibleDetector:
         self.pending = queue.Queue(maxsize=1)
         self.lock = threading.Lock()
         self.last_queued = 0.0
-        self.result = {"state": "loading", "model": "insulator_pilot_v2", "boxes": []}
+        self.result = {"state": "loading", "model": self.model_path.stem, "boxes": []}
         threading.Thread(target=self.run, name="visible-detector", daemon=True).start()
 
     def feed(self, jpeg):
@@ -139,25 +139,35 @@ class VisibleDetector:
         try:
             import cv2
             import numpy as np
-            import torch
-            from ultralytics import YOLO
-
-            model = YOLO(str(self.model_path))
-            device = 0 if torch.cuda.is_available() else "cpu"
+            if self.model_path.suffix.lower() == ".json":
+                from insplad_vision import VisibleModels
+                model = VisibleModels(self.model_path)
+                model_name = "InsPLAD original"
+            else:
+                import torch
+                from ultralytics import YOLO
+                model = YOLO(str(self.model_path))
+                device = 0 if torch.cuda.is_available() else "cpu"
+                model_name = "insulator_pilot_v2"
             while True:
                 jpeg, sampled = self.pending.get()
                 image = cv2.imdecode(np.frombuffer(jpeg, dtype=np.uint8), cv2.IMREAD_COLOR)
                 if image is None:
                     continue
-                result = model.predict(image, imgsz=640, conf=0.35, device=device, verbose=False)[0]
                 boxes = []
-                for bounds, score, class_id in zip(result.boxes.xyxy, result.boxes.conf, result.boxes.cls):
-                    if model.names[int(class_id)] != "insulator_string":
-                        continue
-                    boxes.append({"xyxy": [round(float(value), 1) for value in bounds],
-                                  "confidence": round(float(score), 3)})
+                if self.model_path.suffix.lower() == ".json":
+                    for item in model.inspect(image)["assets"]:
+                        boxes.append({"xyxy": item["bbox_xyxy"], "confidence": item["confidence"],
+                                      "label": item["asset"]})
+                else:
+                    result = model.predict(image, imgsz=640, conf=0.35, device=device, verbose=False)[0]
+                    for bounds, score, class_id in zip(result.boxes.xyxy, result.boxes.conf, result.boxes.cls):
+                        if model.names[int(class_id)] != "insulator_string":
+                            continue
+                        boxes.append({"xyxy": [round(float(value), 1) for value in bounds],
+                                      "confidence": round(float(score), 3), "label": "insulator_string"})
                 with self.lock:
-                    self.result = {"state": "live", "model": "insulator_pilot_v2",
+                    self.result = {"state": "live", "model": model_name,
                                    "width": image.shape[1], "height": image.shape[0],
                                    "boxes": boxes, "sample_mono": sampled}
         except Exception as error:
@@ -286,7 +296,7 @@ def main():
     parser.add_argument("--open-browser", action="store_true")
     parser.add_argument("--check", action="store_true", help="Check sky status and receive one image per camera")
     parser.add_argument("--detector-model", default=str(DEFAULT_MODEL),
-                        help="Optional insulator pilot .pt weight; missing file disables detection")
+                        help="Optional InsPLAD .json config or pilot .pt weight; missing file disables detection")
     args = parser.parse_args()
     try:
         air = air_address(args.air)
