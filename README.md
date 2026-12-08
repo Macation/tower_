@@ -4,9 +4,11 @@
 
 ## 运行
 
-1. 安装 Python 3.10 或更新版本。三路预览只使用 Python 标准库；第一格默认用原始 InsPLAD 检测器画部件候选框，另需 `onnxruntime`、`opencv-python`、`numpy`，并把原始 `detector-640-int8.onnx` 放到 `ground/models/insplad/`。模型文件不随公开仓库上传。可用 `--detector-model models/insulator_pilot_v2.pt` 选择后来训练的绝缘子试验模型，后者还需 `ultralytics` 与 PyTorch。
+1. 安装 Python 3.10 或更新版本。克隆仓库后，原始 InsPLAD 检测器已位于 `ground/models/insplad/`。第一格显示其部件候选框。Windows 启动脚本会在缺少依赖时安装 `ground/requirements.txt` 中的 Python 包，首次运行需要联网。
 2. 将连接 LQ3 的网卡配置为与 Jetson `192.168.1.202/24` 同网段且未被占用的地址。
 3. Windows 在 `ground/` 双击 `start_ground.bat`，访问 `http://127.0.0.1:8091`。
+
+小新电脑首次下载可运行 `git clone https://github.com/Macation/tower_.git`，以后在仓库目录运行 `git pull`。需要能访问 Jetson 的 LQ3 地址 `192.168.1.202`。原始模型仅供非商业研究联调，来源和许可见 [模型说明](ground/models/insplad/MODEL-NOTICE.md)。
 
 运行 `python ground_preview.py --check` 可检查三路天空端画面。详见 [ground/README.txt](ground/README.txt) 和 [ground/lq3-transmission.md](ground/lq3-transmission.md)。
 

@@ -1,3 +1,1 @@
 __pycache__/
-ground/models/*.pt
-ground/models/insplad/*.onnx

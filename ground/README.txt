@@ -3,8 +3,8 @@ LQ3 三路图像地面接收
 LQ3 设备管理 IP：天空端 192.168.1.200，地面端 192.168.1.201。
 Jetson 数据网口使用 192.168.1.202/24，地面电脑网卡设为 192.168.1.203/24。
 主机地址需要确认未被其他设备占用，LQ3 数据网口须支持两端 IP 网络互通。
-安装 Python 3.10 或更新版本。三路预览无需其他 Python 包。
-第一格默认使用原始 InsPLAD 部件检测器画候选框，需要 onnxruntime、opencv-python、numpy 和 models/insplad/detector-640-int8.onnx。也可用 --detector-model 指定后训的 insulator_pilot_v2.pt（需 ultralytics 与 PyTorch）。识别只处理已有的可见光预览帧，不额外开持续取流；模型缺失或依赖未安装时预览仍可使用。室内测试曾将物体误识别为杆塔编号牌；识别结果仅供试验，不能直接判断设备故障。
+安装 Python 3.10 或更新版本。仓库已包含原始 InsPLAD 检测器；双击 start_ground.bat 时如缺少依赖，会自动安装 requirements.txt 中的 Python 包，首次运行需要联网。
+第一格使用原始 InsPLAD 部件检测器画候选框。识别只处理已有的可见光预览帧，不额外开持续取流。室内测试曾将物体误识别为杆塔编号牌；识别结果仅供试验，不能直接判断设备故障。模型许可仅限非商业用途，详见 models/insplad/MODEL-NOTICE.md。
 Windows：双击 start_ground.bat。
 Linux：python3 ground_preview.py --open-browser
 页面：http://127.0.0.1:8091

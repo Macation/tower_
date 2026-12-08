@@ -1,4 +1,4 @@
-"""Receive three airborne camera streams over the LQ3 IP link (Python standard library only)."""
+"""Receive three airborne camera streams over the LQ3 IP link."""
 
 import argparse
 import http.client
@@ -103,7 +103,7 @@ class Server(ThreadingHTTPServer):
 
 
 class VisibleDetector:
-    """Run the optional pilot model on frames already passing through the visible proxy."""
+    """Run the original InsPLAD detector on frames already passing through the visible proxy."""
 
     def __init__(self, model_path):
         self.model_path = Path(model_path)
@@ -139,41 +139,25 @@ class VisibleDetector:
         try:
             import cv2
             import numpy as np
-            if self.model_path.suffix.lower() == ".json":
-                from insplad_vision import VisibleModels
-                model = VisibleModels(self.model_path)
-                model_name = "InsPLAD original"
-            else:
-                import torch
-                from ultralytics import YOLO
-                model = YOLO(str(self.model_path))
-                device = 0 if torch.cuda.is_available() else "cpu"
-                model_name = "insulator_pilot_v2"
+            from insplad_vision import VisibleModels
+            model = VisibleModels(self.model_path)
             while True:
                 jpeg, sampled = self.pending.get()
                 image = cv2.imdecode(np.frombuffer(jpeg, dtype=np.uint8), cv2.IMREAD_COLOR)
                 if image is None:
                     continue
                 boxes = []
-                if self.model_path.suffix.lower() == ".json":
-                    for item in model.inspect(image)["assets"]:
-                        boxes.append({"xyxy": item["bbox_xyxy"], "confidence": item["confidence"],
-                                      "label": item["asset"]})
-                else:
-                    result = model.predict(image, imgsz=640, conf=0.35, device=device, verbose=False)[0]
-                    for bounds, score, class_id in zip(result.boxes.xyxy, result.boxes.conf, result.boxes.cls):
-                        if model.names[int(class_id)] != "insulator_string":
-                            continue
-                        boxes.append({"xyxy": [round(float(value), 1) for value in bounds],
-                                      "confidence": round(float(score), 3), "label": "insulator_string"})
+                for item in model.inspect(image)["assets"]:
+                    boxes.append({"xyxy": item["bbox_xyxy"], "confidence": item["confidence"],
+                                  "label": item["asset"]})
                 with self.lock:
-                    self.result = {"state": "live", "model": model_name,
+                    self.result = {"state": "live", "model": "InsPLAD original",
                                    "width": image.shape[1], "height": image.shape[0],
                                    "boxes": boxes, "sample_mono": sampled}
         except Exception as error:
-            LOG.exception("Visible pilot detector stopped")
+            LOG.exception("Visible InsPLAD detector stopped")
             with self.lock:
-                self.result = {"state": "error", "model": "insulator_pilot_v2",
+                self.result = {"state": "error", "model": "InsPLAD original",
                                "message": str(error), "boxes": []}
 
 
@@ -296,7 +280,7 @@ def main():
     parser.add_argument("--open-browser", action="store_true")
     parser.add_argument("--check", action="store_true", help="Check sky status and receive one image per camera")
     parser.add_argument("--detector-model", default=str(DEFAULT_MODEL),
-                        help="Optional InsPLAD .json config or pilot .pt weight; missing file disables detection")
+                        help="Optional InsPLAD .json config; missing file disables detection")
     args = parser.parse_args()
     try:
         air = air_address(args.air)
@@ -317,7 +301,7 @@ def main():
     model_path = Path(args.detector_model)
     detector = VisibleDetector(model_path) if args.detector_model and model_path.is_file() else None
     if detector:
-        LOG.info("Visible pilot detector: %s", model_path)
+        LOG.info("Visible InsPLAD detector: %s", model_path)
     with Server((args.host, args.port), handler_for(air, stop, detector)) as server:
         server.timeout = 0.5
         url = "http://%s:%d" % (args.host, args.port)

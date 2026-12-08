@@ -130,7 +130,7 @@ function showDetections(data){
  const img=document.getElementById('img-visible');
  if(img.naturalWidth!==data.width||img.naturalHeight!==data.height){status.textContent='识别帧与预览尺寸不一致，已隐藏识别框';return}
  const boxes=Array.isArray(data.boxes)?data.boxes.slice(0,20):[];
- const modelName=data.model==='InsPLAD original'?'InsPLAD 原始模型':'绝缘子试验模型';
+ const modelName='InsPLAD 原始模型';
  status.textContent=boxes.length?`${modelName}：候选 ${boxes.length} 个 · 非故障结论`:`${modelName}：当前帧未检出部件`;
  if(!detectionToggle.checked)return;
  overlay.setAttribute('viewBox',`0 0 ${data.width} ${data.height}`);
